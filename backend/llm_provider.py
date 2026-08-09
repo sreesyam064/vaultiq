@@ -46,13 +46,13 @@ logger = logging.getLogger(__name__)
 # Each entry is (model_id, description) for logging clarity.
 OPENROUTER_FALLBACK_CHAIN = [
     ("google/gemma-4-31b-it:free",  "Primary    — Gemma 4 31B (256K ctx, strong instruction following)"),
-    ("openai/gpt-oss-120b:free",    "Backup     — GPT-OSS 120B (highest capacity free model)"),
+    ("google/gemma-4-26b-a4b-it:free", "Backup     — Gemma 4 26B (free model)"),
     ("openai/gpt-oss-20b:free",     "Fallback   — GPT-OSS 20B (fast,MoE, reliable)"),
     ("openrouter/free",             "Emergency  — OpenRouter auto-picks any available free model"),
 ]
 
 
-def get_llm(provider: str, model_name: str, api_key: str = None, timeout: int = 30):    # Factory Function
+def get_llm(provider: str, model_name: str, api_key: str = None, timeout: int = 30, rate_limiter=None, max_tokens: int = None):    # Factory Function
     """
     Build and return a langchain chat model client.
 
@@ -96,6 +96,8 @@ def get_llm(provider: str, model_name: str, api_key: str = None, timeout: int = 
             api_key=api_key,
             base_url="https://openrouter.ai/api/v1",
             timeout=timeout,
+            rate_limiter=rate_limiter,
+            max_tokens=max_tokens,
             default_headers={
                 # OpenRouter recommends these headers for usage tracking
                 "HTTP-Referer": "https://github.com/sreesyam064/vaultiq",

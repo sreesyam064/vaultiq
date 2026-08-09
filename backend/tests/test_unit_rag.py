@@ -499,9 +499,9 @@ class TestInvokeWithFallback:
             )
 
         assert response.content == "backup answer"
-        assert model_used == "openai/gpt-oss-120b:free"
+        assert model_used == "google/gemma-4-26b-a4b-it:free"
         assert "google/gemma-4-31b-it:free" in call_log
-        assert "openai/gpt-oss-120b:free" in call_log
+        assert "google/gemma-4-26b-a4b-it:free" in call_log
 
     def test_primary_and_backup_fail_fallback_used(self, monkeypatch):
         """When primary and backup both fail, third model (fallback) is used."""
@@ -509,7 +509,7 @@ class TestInvokeWithFallback:
         from llm_provider import invoke_with_fallback
 
         call_log = []
-        failing   = {"google/gemma-4-31b-it:free", "openai/gpt-oss-120b:free"}
+        failing   = {"google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"}
 
         def mock_get_llm(provider, model_name, api_key, timeout):
             call_log.append(model_name)
@@ -596,7 +596,7 @@ class TestInvokeWithFallback:
 
         ids = [m for m, _ in OPENROUTER_FALLBACK_CHAIN]
         assert ids[0] == "google/gemma-4-31b-it:free",   "Primary should be Gemma 4 31B"
-        assert ids[1] == "openai/gpt-oss-120b:free",     "Backup should be GPT-OSS 120B"
+        assert ids[1] == "google/gemma-4-26b-a4b-it:free",     "Backup should be Gemma 4 26B"
         assert ids[2] == "openai/gpt-oss-20b:free",      "Fallback should be GPT-OSS 20B"
         assert ids[3] == "openrouter/free",               "Emergency should be openrouter/free"
         assert len(ids) == 4,                             "Chain should have exactly 4 models"
