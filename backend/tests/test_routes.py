@@ -13,8 +13,8 @@ whats tested:
     /upload         - auth required, no file, duplicate file guard
     /ask            - auth required, validation, missing session, no docs guard
     /chat/*         - session creation, ownership, history
-    /health         - Flask alive, DB reachable
-    /health/deep    - Chroma path + LLM config reported
+    /health         - Flask alive
+    /health/deep    - Chroma path + LLM config reported + DB reachable
 """
 
 import os
@@ -430,13 +430,13 @@ class TestChatRoutes:
 
 class TestHealthRoutes:
     def test_health_returns_200(self, client, db_session):
-        """Basic health check must always return 200 when Flask + DB are up."""
+        """Basic health check must always return 200 — pure liveness, no DB touch"""
         resp = client.get("/health")
         assert resp.status_code == 200
         data = resp.get_json()
         assert data["status"] == "ok"
         assert data["checks"]["flask"] == "ok"
-        assert data["checks"]["database"] == "ok"
+        assert "database" not in data["checks"]
  
     def test_health_deep_returns_200(self, client, db_session):
         """/health/deep must return 200 and report LLM config fields."""

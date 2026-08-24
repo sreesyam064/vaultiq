@@ -348,8 +348,8 @@ A failure at any ingestion step (embedding, storage upload, or the final DB comm
 | `GET`    | `/chat/sessions`  | JWT  | List all sessions (with titles)                                                                 |
 | `GET`    | `/chat/<id>`      | JWT  | Get full message history for session                                                            |
 | `POST`   | `/ask`            | JWT  | Ask a question — triggers RAG pipeline                                                          |
-| `GET`    | `/health`         | No   | Liveness check (Flask + DB)                                                                     |
-| `GET`    | `/health/deep`    | No   | Dependency check (Chroma, DB, LLM config, log files sizes)                                      |
+| `GET`    | `/health`         | No   | Pure liveness check — Flask process only, no DB/Chroma/LLM I/O (safe for frequent polling)      |
+| `GET`    | `/health/deep`    | No   | Dependency check (Chroma, DB, LLM config, log files sizes) — manual/CI use only, queries Neon   |
 
 **Rate limiting:** `/ask` is limited to `10 per minute` per authenticated user (JWT-keyed, not IP-keyed — configurable via `ASK_RATE_LIMIT` env var) to protect OpenRouter free-tier quota.
 
@@ -751,6 +751,20 @@ Production runs on a single AWS EC2 instance (`t4g.small`, ARM/Graviton, Ubuntu 
 
 **Deployment flow:** every push to `main` that passes lint + tests triggers a build of ARM64 Docker images, pushed to GitHub Container Registry (GHCR) tagged by commit SHA. A manually-approved deploy job then SSHes into the EC2 instance, pulls the new images, runs the Alembic migration (`flask db upgrade`, explicitly pointed at `app.py` via `FLASK_APP` — not `wsgi.py`, which additionally runs embedding-model and LLM warmup at import time and would turn a schema-only migration into a slower, more failure-prone step), and restarts the stack — followed by an automated health check against the live domain.
 
+### Uptime Monitoring (UptimeRobot)
+
+Two [UptimeRobot](https://uptimerobot.com) HTTP(S) monitors watch the live deployment every 5 minutes, with email alerts on state change:
+
+| Monitor | URL | Checks |
+| Frontend liveness | `https://vault-iq.in` | Streamlit frontend is reachable through Nginx |
+| Backend liveness | `https://vault-iq.in/health` | Flask process is up (see below — no DB query) |
+
+Both monitors hit endpoints that do **no I/O to Neon, Chroma, or the LLM provider** — they only confirm the process is alive and Nginx is routing correctly. This is a deliberate constraint, not an oversight: Neon's free tier meters Compute Unit (CU) hours, and treats _any_ query — even a trivial `SELECT 1` — as active compute. A monitor polling every 5 minutes with a DB-touching health check would keep the database from ever going idle/auto-suspending, silently exhausting the monthly CU allowance even though the app itself is idle. (This is exactly what happened before `/health` was split — see [`/health` vs `/health/deep`](#api-endpoints).)
+
+For actual DB/Chroma/LLM dependency verification, hit `/health/deep` manually or from a low-frequency CI job — it is intentionally **not** wired into UptimeRobot or any other automated monitor.
+
+Alert emails are sent to the maintainer's registered address on both down and up transitions, giving a fast signal if the EC2 instance, Nginx, or the backend/frontend containers go down, without spending any Neon CU to get that signal.
+
 ### TLS Bootstrap (one-time, before the first deploy)
 
 Certbot's HTTP-01 challenge needs a webserver answering on port 80 _before_ any certificate exists — but `nginx/prod.conf` requires a certificate to even start. `docker-compose.bootstrap.yml` breaks that circular dependency:
@@ -921,7 +935,7 @@ MIT License — see [LICENSE](https://github.com/sreesyam064/vaultiq/blob/main/L
 
 **Pathakota Megha Sri Syam**
 
-- 📧 sreesyam064@gmail.com
+- 📧 pathakota.meghasrisyam@gmail.com
 - 📍 Vijayawada, Andhra Pradesh
 - 🔗 [GitHub](https://github.com/sreesyam064)
 - 💼 [LinkedIn](https://linkedin.com/in/sree-syam)

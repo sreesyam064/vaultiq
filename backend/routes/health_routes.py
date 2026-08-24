@@ -7,17 +7,17 @@ WHY EXISTS:
     deploy can still be silently broken (e.g. DB file not writable, Chroma
     path missing). This gives three levels of detail:
  
-    /health        — fast, no I/O to Chroma/LLM. Confirms Flask itself is
-                      alive and DB is reachable. This is what Render's
-                      health-check / uptime monitor should poll frequently.
-    /health/deep   — also checks the Chroma path is accessible and (if
-                      requested) does a lightweight LLM connectivity check.
-                      NOT polled frequently — a real LLM call costs quota
-                      on free-tier hosted APIs, so this is for manual/CI
-                      checks only, not a load balancer's heartbeat.
+    /health        — pure liveness check. NO I/O to Neon/Chroma/LLM at all.
+                     confirms only that the Flask process is up and can pooled frequently (e.g. every 5 min from UptimeRobot),
+                     because Neon's free tier meters Compute Unit (CU) hours and treats any query — even "SELECT 1" — as 
+                     active compute, which prevents DB from ever going idle/auto-suspending and burns through monthly CU allowance
+                     even though the app is otherwise idle.
+    /health/deep   — full dependency check: DB connectivity, Chroma path, LLM config, log file sizes.
+                     This does query neon, so it is deliberately NOT wired into any automated monitor —
+                      it's for manual or CI-triggered checks only.
  
-    Splitting these matters: a load balancer hitting /health every few
-    seconds should never burn your Gemini/Groq free-tier quota.
+    Splitting these matters: a monitor hitting /health every few
+    seconds should never touch Neon or burn your Gemini/OpenRouter free-tier quota.
 """
 import os
 import logging
@@ -41,22 +41,16 @@ health_bp = Blueprint("health", __name__)
 @health_bp.route("/health", methods=["GET"])
 def health():
     """
-    Lightweight health check — Flask app _ DB connectivity only.
-    Safe to poll frequency (e.g. every 10-30s) from Render or an uptime monitor.
+    Pure liveness check — confirms only that the Flask process is up.
+    No Neon/Postgres query, NO Chroma access, NO LLM call.
+    
+    This is intentionally the only endpoint safe to poll frequently (e.g. every 5 min from UptimeRobot).
+    Neon's free tier meters CU-hours for any active query, so even a trivial "SELECT 1" here would keep
+    DB from ever going idle and burns monthly CU allowance. For DB/Chroma/LLM connectivity, use /health/deep manually instead.
     """
     checks = {"flask": "ok"}
     status_code = 200
     
-    # DB check — run a trivial query to confirm the connection actually works,
-    # not just that the file exists.
-    try:
-        db.session.execute(db.text("SELECT 1"))
-        checks["database"] = "ok"
-    except Exception as e:
-        logger.error(f"Health check: database failed: {e}")
-        checks["database"] = f"error: {e}"
-        status_code = 503
-        
     return jsonify({
         "status": "ok" if status_code == 200 else "degraded",
         "checks": checks

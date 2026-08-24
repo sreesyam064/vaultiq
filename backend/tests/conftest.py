@@ -59,6 +59,12 @@ def app(tmp_path_factory):
     config.CHROMA_DB_PATH = chroma_path
     config.UPLOAD_FOLDER = upload_path
     
+    # Force tests to use isolated in-memory SQLite.
+    # Must happen BEFORE importing app because app.py imports
+    # SQLALCHEMY_DATABASE_URI from config and initializes SQLALCHEMY.
+    config.SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    config.SQLALCHEMY_ENGINE_OPTIONS = {}
+    
     from app import app as flask_app
     
     flask_app.config.update({
@@ -192,9 +198,8 @@ def chroma_dir(tmp_path, monkeypatch):
     
     rag._vectordb = None
     yield chroma_path 
-    rag._vectordb = None 
+    rag._vectordb = None
     
-    # return chroma_path
 
 
 @pytest.fixture(scope="session")
