@@ -53,7 +53,7 @@ def register():
         db.session.rollback()
         return jsonify({"error": "Username or email already exists"}), 409
     except Exception as e:
-        db.session.riollback()
+        db.session.rollback()
         logger.error(f"Registration commit failed for username='{username}': {e}", exc_info=True)
         return jsonify({"error": "Failed to register. Please try again"}), 500
     
